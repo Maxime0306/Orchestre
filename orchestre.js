@@ -15,6 +15,7 @@ async function demarrerCamera() {
     await video.play();
     return video.videoWidth / video.videoHeight;
 }
+
 async function chargerModele() {
     const moteur = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm');
     return await HandLandmarker.createFromOptions(moteur, {
@@ -102,12 +103,105 @@ function boucle(maintenant) {
         dernierIps = maintenant
     }
     const res = detecteur.detectForVideo(video, maintenant);
+    suivreMains(res.landmarks);
     ctx.clearRect(0, 0, W, H);
     if (voirPoints.checked) {
-        res.landmarks.forEach(element => {
-            dessinerMain(element, '#7a2e8e');
+        Object.values(mains).forEach(element => {
+            if (element.points){
+                dessinerMain(element.points, element.couleur);
+            }
         });
     }
     video.requestVideoFrameCallback(boucle);
 }
 
+const mains = {
+    gauche : {
+        couleur : '#7a2e8e',
+        points : null,
+        pos: null
+    },
+    droite : {
+        couleur : '#e08a1e',
+        points : null,
+        pos: null
+    }
+}
+
+function distanceEcran(a, b){
+    return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function suivreMains(landmarks){
+    let p0, p1;
+    switch (landmarks.length) {
+        case 2:
+            p0 = versEcran(landmarks[0][9]);
+            p1 = versEcran(landmarks[1][9]);
+
+            if (!mains.gauche.pos && !mains.droite.pos) {
+                let ordreNormal = p0.x < p1.x;
+                mains.gauche.pos = ordreNormal ? p0 : p1;
+                mains.droite.pos = ordreNormal ? p1 : p0;
+                mains.gauche.points = ordreNormal ? landmarks[0] : landmarks[1];
+                mains.droite.points = ordreNormal ? landmarks[1] : landmarks[0];
+            } else {
+                let coutA= 0;
+                let coutB = 0;
+                if (mains.gauche.pos) {
+                    coutA += distanceEcran(mains.gauche.pos, p0);
+                    coutB += distanceEcran(mains.gauche.pos, p1);
+                } if (mains.droite.pos) {
+                    coutA += distanceEcran(mains.droite.pos, p1);
+                    coutB += distanceEcran(mains.droite.pos, p0);
+                }
+                let ordreNormal = coutA <= coutB;
+                if (ordreNormal) {
+                    mains.gauche.pos = p0;
+                    mains.droite.pos = p1;
+                    mains.gauche.points = landmarks[0];
+                    mains.droite.points = landmarks[1];
+                }
+                else {
+                    mains.gauche.pos = p1;
+                    mains.droite.pos = p0;
+                    mains.gauche.points = landmarks[1];
+                    mains.droite.points = landmarks[0];
+                }
+            }
+            
+            break;
+        case 1:
+            p0 = versEcran(landmarks[0][9]);
+            let estGauche;
+            if (mains.gauche.pos && mains.droite.pos) {
+                estGauche = distanceEcran(mains.gauche.pos, p0) < distanceEcran(mains.droite.pos, p0)
+            } else if (mains.gauche.pos) { 
+                estGauche = true;
+            } else if (mains.droite.pos) { 
+                estGauche = false;
+            }
+            else {
+                estGauche = p0.x < W / 2;
+            }
+
+            if (estGauche) {
+                mains.gauche.pos = p0;
+                mains.gauche.points = landmarks[0];
+                mains.droite.pos = null;
+                mains.droite.points = null;
+            } else {
+                mains.droite.pos = p0;
+                mains.droite.points = landmarks[0];
+                mains.gauche.pos = null;
+                mains.gauche.points = null;
+            }
+            break;
+
+        default:
+            mains.gauche.points = null;
+            mains.gauche.pos = null;
+            mains.droite.points = null;
+            mains.droite.pos = null;
+    }
+}
