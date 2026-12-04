@@ -33,8 +33,6 @@ aside ul { padding-left: 18px; margin: 0; }
 .mesures dt { color: var(--discret); }
 .mesures dd { margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .pastille { display: inline-block; padding: 0 10px; border-radius: 999px; background: #e4e6ec; font-family: system-ui, sans-serif; font-weight: 600; }
-.pastille.pincement { background: var(--accent); color: white; }
-.pastille.poing { background: #c2410c; color: white; }
-.score { font-size: 1.6rem; font-weight: 700; margin: 0; }
-.message { min-height: 1.5em; margin: 4px 0 0; color: var(--accent); font-weight: 600; }
+.pastille.gauche { background: #7a2e8e; color: white; }
+.pastille.droite { background: #e08a1e; color: white; }
 .aide { font-size: .82rem; color: var(--discret); }
