@@ -1,14 +1,18 @@
 import { FilesetResolver, HandLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs';
 
-let aspect = 16 / 9;
-
-let detecteur = null;
-
 const video = document.getElementById('video');
 const calque = document.getElementById('calque');
 const ctx = calque.getContext('2d');
 const W = calque.width, H = calque.height;          // 1280 x 720
 const etat = document.getElementById('etat');
+
+const ENTREE_PINCE = 0.35;
+const SORTIE_PINCE = 0.5;
+const STABILITE = 3;
+const ALPHA = 0.45;
+
+let aspect = 16 / 9;
+let detecteur = null;
 
 async function demarrerCamera() {
     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false })
@@ -104,6 +108,8 @@ function boucle(maintenant) {
     }
     const res = detecteur.detectForVideo(video, maintenant);
     suivreMains(res.landmarks);
+    majMain(mains.gauche);
+    majMain(mains.droite);
     ctx.clearRect(0, 0, W, H);
     if (voirPoints.checked) {
         Object.values(mains).forEach(element => {
@@ -112,6 +118,8 @@ function boucle(maintenant) {
             }
         });
     }
+    dessinerCurseur(mains.gauche);
+    dessinerCurseur(mains.droite);
     video.requestVideoFrameCallback(boucle);
 }
 
@@ -119,12 +127,18 @@ const mains = {
     gauche : {
         couleur : '#7a2e8e',
         points : null,
-        pos: null
+        pos: null,
+        pince: false,
+        compte: 0,
+        curseur: null
     },
     droite : {
         couleur : '#e08a1e',
         points : null,
-        pos: null
+        pos: null,
+        pince: false,
+        compte: 0,
+        curseur: null
     }
 }
 
@@ -203,5 +217,65 @@ function suivreMains(landmarks){
             mains.gauche.pos = null;
             mains.droite.points = null;
             mains.droite.pos = null;
+    }
+}
+
+function dist(a, b) {
+    return Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+}
+
+function tailleMainNormaliser(p){
+    return dist(p[4], p[8]) / dist(p[0], p[9])
+}
+
+function estPincementBrut(p, pinceAvant){
+    let indexLoin = dist(p[8], p[0]) > dist(p[5], p[0]) * 1.15;
+    let ecart = tailleMainNormaliser(p);
+    let seuil = pinceAvant ? SORTIE_PINCE : ENTREE_PINCE;
+    return indexLoin && ecart < seuil;
+}
+
+function majMain(main){
+    if (!main.points) {
+        main.candidat = 'aucune';
+        main.compte = 0;
+        main.curseur = null;
+        main.pince = false;
+    } else {
+        const brut = estPincementBrut(main.points, main.pince);
+        if (brut === main.pince) {
+            main.compte = 0;
+        }
+        else {
+            main.compte += 1;
+        }
+        if (main.compte >= STABILITE) {
+            main.pince = brut;
+            main.compte = 0;
+        }
+
+        // milieu entre main.points[4] (bout du pouce) et main.points[8] (bout de l'index)
+        let cible = versEcran({ x: (main.points[4].x + main.points[8].x) / 2, y: (main.points[4].y + main.points[8].y) / 2 });
+        if (main.curseur === null) {
+            main.curseur = cible;
+        } else {
+            main.curseur.x += ALPHA * (cible.x - main.curseur.x);
+            main.curseur.y += ALPHA * (cible.y - main.curseur.y);
+        }
+    }
+}
+
+function dessinerCurseur(main) {
+    if (main.curseur) {
+    ctx.beginPath();
+    ctx.arc(main.curseur.x, main.curseur.y, 14, 0, 2 * Math.PI);
+        if (main.pince) {
+            ctx.fillStyle = main.couleur;
+            ctx.fill();
+        } else {
+            ctx.strokeStyle = main.couleur;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        }
     }
 }
