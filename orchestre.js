@@ -19,6 +19,7 @@ const HYSTERESIS_NOTE = 0.2
 
 let aspect = 16 / 9;
 let detecteur = null;
+let audioCtx = null;
 
 async function demarrerCamera() {
     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false })
@@ -43,6 +44,10 @@ const demarrer = document.getElementById('demarrer');
 demarrer.addEventListener('click', async () => {
     demarrer.disabled = true;
     try {
+        audioCtx = new AudioContext();
+        await audioCtx.resume();
+        mains.gauche.instrument = creerInstrument('sawtooth', 600);
+        mains.droite.instrument = creerInstrument('triangle', 2500);
         etat.textContent = 'Démarrage du modele...';
         detecteur = await chargerModele();
         etat.textContent = 'Démarrage de la caméra...';
@@ -114,8 +119,15 @@ function boucle(maintenant) {
     }
     const res = detecteur.detectForVideo(video, maintenant);
     suivreMains(res.landmarks);
+    let pinceAvant = mains.gauche.pince;
+    let noteAvant = mains.gauche.note;
     majMain(mains.gauche);
+    majAudio(mains.gauche, pinceAvant, noteAvant);
+    pinceAvant = mains.droite.pince;
+    noteAvant = mains.droite.note;
     majMain(mains.droite);
+    majAudio(mains.droite, pinceAvant, noteAvant);
+
     ctx.clearRect(0, 0, W, H);
     if (voirPoints.checked) {
         Object.values(mains).forEach(element => {
@@ -138,7 +150,8 @@ const mains = {
         compte: 0,
         curseur: null,
         gamme: GAMME_GAUCHE,
-        note: null
+        note: null,
+        instrument: null
     },
     droite : {
         couleur : '#e08a1e',
@@ -148,7 +161,8 @@ const mains = {
         compte: 0,
         curseur: null,
         gamme: GAMME_DROITE,
-        note: null
+        note: null,
+        instrument: null
     }
 }
 
@@ -309,4 +323,44 @@ function calculerNote(y, gamme, noteAvant) {
         return noteAvant;
     }
     return Math.min(gamme.length - 1, Math.floor(note))
+}
+
+function creerInstrument(typeOnde, freqFiltre) {
+    let osc = audioCtx.createOscillator();
+    osc.type = typeOnde;
+    let filtre = audioCtx.createBiquadFilter();
+    filtre.type = 'lowpass';
+    filtre.frequency.value = freqFiltre;
+    let gain = audioCtx.createGain();
+    gain.gain.value = 0;
+
+    osc.connect(filtre);
+    filtre.connect(gain);
+    gain.connect(audioCtx.destination);
+    
+    osc.start();
+    return {osc, gain};
+}
+
+function majAudio(main, pinceAvant, noteAvant) {
+    const t = audioCtx.currentTime;
+    const { osc, gain } = main.instrument;
+    // Pour rendre fluide
+    // debut du pincement
+    if (!pinceAvant && main.pince && main.note !== null){
+        osc.frequency.setValueAtTime(main.gamme[main.note][1], t)
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setValueAtTime(gain.gain.value, t);
+        gain.gain.linearRampToValueAtTime(0.25, t + 0.03);
+    }
+    //changement de note pendant le pincement
+    if (pinceAvant && main.pince && main.note !== noteAvant && main.note !== null){
+        osc.frequency.setTargetAtTime(main.gamme[main.note][1], t, 0.015);
+    }
+    //fin du pincement ou main sortie du champ
+    if (pinceAvant && !main.pince){
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setValueAtTime(gain.gain.value, t);
+        gain.gain.linearRampToValueAtTime(0, t + 0.08);
+    }
 }
