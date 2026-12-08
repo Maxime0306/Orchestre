@@ -68,7 +68,6 @@ voirCamera.addEventListener('change', () => {
 
 const voirPoints = document.getElementById('voirPoints');
 const ips = document.getElementById('ips');
-const duree = document.getElementById('duree');
 
 const SEGMENTS = [
     [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8],
@@ -129,6 +128,8 @@ function boucle(maintenant) {
     majAudio(mains.droite, pinceAvant, noteAvant);
 
     ctx.clearRect(0, 0, W, H);
+    dessinerEchelle(mains.gauche, 16, 'Basse');
+    dessinerEchelle(mains.droite, W - 106, 'Mélodie');
     if (voirPoints.checked) {
         Object.values(mains).forEach(element => {
             if (element.points){
@@ -262,7 +263,6 @@ function estPincementBrut(p, pinceAvant){
 
 function majMain(main){
     if (!main.points) {
-        main.candidat = 'aucune';
         main.compte = 0;
         main.curseur = null;
         main.pince = false;
@@ -362,5 +362,44 @@ function majAudio(main, pinceAvant, noteAvant) {
         gain.gain.cancelScheduledValues(t);
         gain.gain.setValueAtTime(gain.gain.value, t);
         gain.gain.linearRampToValueAtTime(0, t + 0.08);
+    }
+}
+
+function dessinerEchelle(main, x, titre) {
+    const largeur = 90;
+    const hauteurCase = (H - 2 * MARGE_Y) / main.gamme.length;
+
+    // En-tête : nom de l'instrument + état
+    const statut = main.pince ? 'JOUE' : (main.points ? 'silence' : 'absente');
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = main.pince ? main.couleur : 'white';
+    ctx.fillText(`${titre} · ${statut}`, x + largeur / 2, MARGE_Y / 2);
+
+    // Une case par note
+    for (let i = 0; i < main.gamme.length; i++) {
+        const yCase = (H - MARGE_Y) - (i + 1) * hauteurCase;
+        const estActive = i === main.note;
+
+        // Fond selon l'état
+        if (estActive && main.pince) {
+            ctx.fillStyle = main.couleur;
+        } else if (estActive) {
+            ctx.fillStyle = main.couleur + '55';
+        } else {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        }
+        ctx.fillRect(x, yCase, largeur, hauteurCase - 4);
+
+        // Bordure
+        ctx.strokeStyle = estActive ? main.couleur : 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = estActive ? 3 : 1;
+        ctx.strokeRect(x, yCase, largeur, hauteurCase - 4);
+
+        // Nom de la note
+        ctx.fillStyle = 'white';
+        ctx.font = estActive ? 'bold 18px sans-serif' : '15px sans-serif';
+        ctx.fillText(main.gamme[i][0], x + largeur / 2, yCase + (hauteurCase - 4) / 2);
     }
 }
