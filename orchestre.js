@@ -11,6 +11,12 @@ const SORTIE_PINCE = 0.5;
 const STABILITE = 3;
 const ALPHA = 0.45;
 
+const GAMME_GAUCHE = [ ["Do", 130.81],[ "Re", 146.83],[ "Mi", 164.81],[ "Fa", 174.61],[ "Sol", 195.99],[ "La", 220.00],[ "Si", 246.94], ["Do4", 261.63] ]
+const GAMME_DROITE = [ ["Do", 261.63],[ "Re", 293.66],[ "Mi", 329.63],[ "Fa", 349.23],[ "Sol", 392.00],[ "La", 440.00],[ "Si", 493.88], ["Do5", 523.25] ]
+
+const MARGE_Y = 60;
+const HYSTERESIS_NOTE = 0.2
+
 let aspect = 16 / 9;
 let detecteur = null;
 
@@ -130,7 +136,9 @@ const mains = {
         pos: null,
         pince: false,
         compte: 0,
-        curseur: null
+        curseur: null,
+        gamme: GAMME_GAUCHE,
+        note: null
     },
     droite : {
         couleur : '#e08a1e',
@@ -138,7 +146,9 @@ const mains = {
         pos: null,
         pince: false,
         compte: 0,
-        curseur: null
+        curseur: null,
+        gamme: GAMME_DROITE,
+        note: null
     }
 }
 
@@ -165,7 +175,8 @@ function suivreMains(landmarks){
                 if (mains.gauche.pos) {
                     coutA += distanceEcran(mains.gauche.pos, p0);
                     coutB += distanceEcran(mains.gauche.pos, p1);
-                } if (mains.droite.pos) {
+                } 
+                if (mains.droite.pos) {
                     coutA += distanceEcran(mains.droite.pos, p1);
                     coutB += distanceEcran(mains.droite.pos, p0);
                 }
@@ -241,6 +252,7 @@ function majMain(main){
         main.compte = 0;
         main.curseur = null;
         main.pince = false;
+        main.note = null;
     } else {
         const brut = estPincementBrut(main.points, main.pince);
         if (brut === main.pince) {
@@ -262,13 +274,14 @@ function majMain(main){
             main.curseur.x += ALPHA * (cible.x - main.curseur.x);
             main.curseur.y += ALPHA * (cible.y - main.curseur.y);
         }
+        main.note = calculerNote(main.curseur.y, main.gamme, main.note);
     }
 }
 
 function dessinerCurseur(main) {
     if (main.curseur) {
-    ctx.beginPath();
-    ctx.arc(main.curseur.x, main.curseur.y, 14, 0, 2 * Math.PI);
+        ctx.beginPath();
+        ctx.arc(main.curseur.x, main.curseur.y, 14, 0, 2 * Math.PI);
         if (main.pince) {
             ctx.fillStyle = main.couleur;
             ctx.fill();
@@ -277,5 +290,23 @@ function dessinerCurseur(main) {
             ctx.lineWidth = 3;
             ctx.stroke();
         }
+        if (main.note !== null) {
+            ctx.fillStyle = main.couleur;
+            ctx.font = 'bold 20px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(main.gamme[main.note][0], main.curseur.x + 20, main.curseur.y + 6)
+        }
     }
+}
+
+function calculerNote(y, gamme, noteAvant) {
+    let yMin = MARGE_Y;
+    let yMax = H - MARGE_Y;
+    let ratio = Math.max(0, Math.min(1, (yMax - y) / (yMax - yMin)));
+    let note = ratio * gamme.length;
+    if (noteAvant !== null && note >= noteAvant - HYSTERESIS_NOTE && note <= noteAvant + 1 + HYSTERESIS_NOTE){
+        return noteAvant;
+    }
+    return Math.min(gamme.length - 1, Math.floor(note))
 }
